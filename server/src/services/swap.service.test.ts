@@ -45,13 +45,13 @@ beforeAll(async () => {
   teacherId = teacher.id;
 
   const originClass = await prisma.class.create({
-    data: { teacherId, name: "Origin Class", type: "MATH", monthlyFee: 100 },
+    data: { teacherId, name: "Origin Class", type: "ANGLAIS", monthlyFee: 100 },
   });
   originClassId = originClass.id;
   await prisma.scheduleSlot.create({ data: { classId: originClassId, dayOfWeek: 1, startTime: "09:00", endTime: "10:00" } });
 
   const targetClass = await prisma.class.create({
-    data: { teacherId, name: "Target Class", type: "MATH", monthlyFee: 100 },
+    data: { teacherId, name: "Target Class", type: "ANGLAIS", monthlyFee: 100 },
   });
   targetClassId = targetClass.id;
   await prisma.scheduleSlot.create({ data: { classId: targetClassId, dayOfWeek: 3, startTime: "11:00", endTime: "12:00" } });
@@ -68,7 +68,7 @@ beforeAll(async () => {
   });
   otherTeacherId = otherTeacher.id;
   const otherClass = await prisma.class.create({
-    data: { teacherId: otherTeacherId, name: "Other Teacher Class", type: "MATH", monthlyFee: 100 },
+    data: { teacherId: otherTeacherId, name: "Other Teacher Class", type: "ANGLAIS", monthlyFee: 100 },
   });
   otherTeacherClassId = otherClass.id;
   await prisma.scheduleSlot.create({ data: { classId: otherTeacherClassId, dayOfWeek: 2, startTime: "09:00", endTime: "10:00" } });
@@ -81,7 +81,7 @@ beforeAll(async () => {
       role: "PUPIL",
       status: "ACTIVE",
       pupilProfile: {
-        create: { requestedType: "MATH", teacherId, classId: originClassId, parentCode: `SWP${Date.now()}` },
+        create: { requestedType: "ANGLAIS", teacherId, classId: originClassId, parentCode: `SWP${Date.now()}` },
       },
     },
   });

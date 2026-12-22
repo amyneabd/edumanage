@@ -11,10 +11,23 @@ import {
   markAllParentNotificationsRead,
   markParentNotificationRead,
 } from "../api/parent";
+import {
+  fetchPupilNotifications,
+  markAllPupilNotificationsRead,
+  markPupilNotificationRead,
+} from "../api/pupil";
 import type { NotificationItem } from "../api/types";
 import { NOTIFICATION_META } from "../lib/notificationMeta";
 
-export function NotificationBell({ role }: { role: "teacher" | "parent" }) {
+export type NotifiedRole = "teacher" | "parent" | "pupil";
+
+const API = {
+  teacher: { fetch: fetchNotifications, read: markNotificationRead, readAll: markAllNotificationsRead },
+  parent: { fetch: fetchParentNotifications, read: markParentNotificationRead, readAll: markAllParentNotificationsRead },
+  pupil: { fetch: fetchPupilNotifications, read: markPupilNotificationRead, readAll: markAllPupilNotificationsRead },
+};
+
+export function NotificationBell({ role }: { role: NotifiedRole }) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -23,9 +36,7 @@ export function NotificationBell({ role }: { role: "teacher" | "parent" }) {
   const panelRef = useRef<HTMLDivElement>(null);
 
   const queryKey = [role, "notifications"];
-  const fetchFn = role === "parent" ? fetchParentNotifications : fetchNotifications;
-  const readFn = role === "parent" ? markParentNotificationRead : markNotificationRead;
-  const readAllFn = role === "parent" ? markAllParentNotificationsRead : markAllNotificationsRead;
+  const { fetch: fetchFn, read: readFn, readAll: readAllFn } = API[role];
 
   useEffect(() => {
     if (!open) return;

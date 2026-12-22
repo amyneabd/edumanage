@@ -45,7 +45,7 @@ beforeAll(async () => {
   teacherId = user.id;
 
   const klass = await prisma.class.create({
-    data: { teacherId, name: "Vacation Test Class", type: "MATH" },
+    data: { teacherId, name: "Vacation Test Class", type: "ANGLAIS" },
   });
   classId = klass.id;
 });

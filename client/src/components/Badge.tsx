@@ -16,16 +16,9 @@ export function PaymentBadge({ status }: { status: PaymentStatus }) {
   );
 }
 
-const classTypeColors: Record<ClassType, string> = {
-  SCIENCE: "bg-canvas text-ink-700 border border-border",
-  MATH: "bg-canvas text-ink-700 border border-border",
-  INFO: "bg-canvas text-ink-700 border border-border",
-  ECO: "bg-canvas text-ink-700 border border-border",
-};
-
 export function ClassTypeBadge({ type }: { type: ClassType }) {
   return (
-    <span className={clsx("inline-flex rounded-sm px-2.5 py-1 text-xs font-medium", classTypeColors[type])}>
+    <span className="inline-flex rounded-sm border border-border bg-canvas px-2.5 py-1 text-xs font-medium text-ink-700">
       {CLASS_TYPE_LABELS[type]}
     </span>
   );

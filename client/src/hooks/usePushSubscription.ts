@@ -8,6 +8,11 @@ import {
   subscribeToPush as subscribeToPushParent,
   unsubscribeFromPush as unsubscribeFromPushParent,
 } from "../api/parent";
+import {
+  subscribeToPush as subscribeToPushPupil,
+  unsubscribeFromPush as unsubscribeFromPushPupil,
+} from "../api/pupil";
+import type { NotifiedRole } from "../components/NotificationBell";
 import { urlBase64ToUint8Array } from "../lib/pushKey";
 
 export type PushStatus = "unsupported" | "unconfigured" | "denied" | "unsubscribed" | "subscribed" | "loading";
@@ -16,10 +21,15 @@ function isPushSupported(): boolean {
   return "serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined";
 }
 
-export function usePushSubscription(role: "teacher" | "parent") {
+const API = {
+  teacher: { subscribe: subscribeToPushTeacher, unsubscribe: unsubscribeFromPushTeacher },
+  parent: { subscribe: subscribeToPushParent, unsubscribe: unsubscribeFromPushParent },
+  pupil: { subscribe: subscribeToPushPupil, unsubscribe: unsubscribeFromPushPupil },
+};
+
+export function usePushSubscription(role: NotifiedRole) {
   const [status, setStatus] = useState<PushStatus>("loading");
-  const subscribeToPush = role === "parent" ? subscribeToPushParent : subscribeToPushTeacher;
-  const unsubscribeFromPush = role === "parent" ? unsubscribeFromPushParent : unsubscribeFromPushTeacher;
+  const { subscribe: subscribeToPush, unsubscribe: unsubscribeFromPush } = API[role];
 
   // Derives the displayed state from Notification.permission on every mount
   // so the toggle self-corrects if the user changes the permission outside

@@ -15,18 +15,20 @@ import {
   fetchVacationSessions,
   removeVacationSession,
   updateClassFee,
+  updateClassType,
   updatePaymentStatus,
   updateSchedule,
 } from "../../api/teacher";
+import { useAuth } from "../../hooks/useAuth";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
-import { ClassTypeBadge, PaymentBadge } from "../../components/Badge";
+import { PaymentBadge } from "../../components/Badge";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState, Spinner } from "../../components/Feedback";
 import { currentPeriod, DAY_NAMES, formatDate } from "../../lib/period";
 import { PupilDetailModal } from "./PupilDetailModal";
-import type { PaymentStatus, PupilSummary, ScheduleSlot, VacationSessionEntry } from "../../api/types";
-import { PAYMENT_STATUS_LABELS } from "../../lib/labels";
+import type { ClassType, PaymentStatus, PupilSummary, ScheduleSlot, VacationSessionEntry } from "../../api/types";
+import { CLASS_TYPE_LABELS, PAYMENT_STATUS_LABELS } from "../../lib/labels";
 
 const PAYMENT_STATUSES: PaymentStatus[] = ["PAID", "UNPAID", "INCOMPLETE"];
 
@@ -239,6 +241,8 @@ export function VacationSessionsPanel({ classId }: { classId: string }) {
 }
 
 export function ClassDetailPage() {
+  const { user } = useAuth();
+  const parentAccounts = user?.parentAccountsEnabled !== false;
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const period = currentPeriod();
@@ -287,10 +291,18 @@ export function ClassDetailPage() {
     onSuccess: invalidate,
   });
 
+  const typeMutation = useMutation({
+    mutationFn: (type: ClassType) => updateClassType(id!, type),
+    onSuccess: () => {
+      toast.success("Langue mise à jour.");
+      void queryClient.invalidateQueries({ queryKey: ["teacher"] });
+    },
+  });
+
   const parentRequestsQuery = useQuery({
     queryKey: ["teacher", "classes", id, "parent-requests"],
     queryFn: () => fetchParentRequests(id!),
-    enabled: !!id,
+    enabled: !!id && parentAccounts,
   });
 
   const invalidateParentRequests = () =>
@@ -323,7 +335,21 @@ export function ClassDetailPage() {
 
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold text-ink-900">{klass.name}</h1>
-        <ClassTypeBadge type={klass.type} />
+        <label className="flex items-center gap-1.5 text-sm text-ink-500">
+          Langue
+          <select
+            value={klass.type}
+            disabled={typeMutation.isPending}
+            onChange={(e) => typeMutation.mutate(e.target.value as ClassType)}
+            className="focus-ring rounded-sm border border-border-strong bg-surface px-2 py-1 text-sm text-ink-900"
+          >
+            {Object.entries(CLASS_TYPE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex items-center gap-1.5 text-sm text-ink-500">
           Frais mensuels
           <span className="flex items-center rounded-sm border border-border-strong px-2 py-1 focus-within:ring-2 focus-within:ring-accent-600 focus-within:ring-offset-2 focus-within:ring-offset-surface">
@@ -514,45 +540,47 @@ export function ClassDetailPage() {
         )}
       </Card>
 
-      <Card className="mt-6 p-5">
-        <h2 className="text-sm font-medium text-ink-700">Demandes de lien parent</h2>
-        <p className="mt-1 text-xs text-ink-400">Parents demandant à suivre un élève dans cette classe.</p>
-        {!parentRequestsQuery.data || parentRequestsQuery.data.length === 0 ? (
-          <div className="mt-3">
-            <EmptyState title="Aucune demande en attente" description="Les demandes de lien parent pour cette classe s'afficheront ici." />
-          </div>
-        ) : (
-          <ul className="mt-3 divide-y divide-border">
-            {parentRequestsQuery.data.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <div>
-                  <p className="text-sm font-medium text-ink-900">
-                    {r.parentName} <span className="font-normal text-ink-400">→</span> {r.pupilName}
-                  </p>
-                  <p className="text-xs text-ink-500">{r.parentEmail}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => declineParentMutation.mutate(r.id)}
-                    disabled={declineParentMutation.isPending || approveParentMutation.isPending}
-                  >
-                    Refuser
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => approveParentMutation.mutate(r.id)}
-                    disabled={declineParentMutation.isPending || approveParentMutation.isPending}
-                  >
-                    Approuver
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      {parentAccounts && (
+        <Card className="mt-6 p-5">
+          <h2 className="text-sm font-medium text-ink-700">Demandes de lien parent</h2>
+          <p className="mt-1 text-xs text-ink-400">Parents demandant à suivre un élève dans cette classe.</p>
+          {!parentRequestsQuery.data || parentRequestsQuery.data.length === 0 ? (
+            <div className="mt-3">
+              <EmptyState title="Aucune demande en attente" description="Les demandes de lien parent pour cette classe s'afficheront ici." />
+            </div>
+          ) : (
+            <ul className="mt-3 divide-y divide-border">
+              {parentRequestsQuery.data.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                  <div>
+                    <p className="text-sm font-medium text-ink-900">
+                      {r.parentName} <span className="font-normal text-ink-400">→</span> {r.pupilName}
+                    </p>
+                    <p className="text-xs text-ink-500">{r.parentEmail}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => declineParentMutation.mutate(r.id)}
+                      disabled={declineParentMutation.isPending || approveParentMutation.isPending}
+                    >
+                      Refuser
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => approveParentMutation.mutate(r.id)}
+                      disabled={declineParentMutation.isPending || approveParentMutation.isPending}
+                    >
+                      Approuver
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
 
       <PupilDetailModal pupilId={selectedPupilId} onClose={() => setSelectedPupilId(null)} />
 

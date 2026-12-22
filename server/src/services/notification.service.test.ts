@@ -122,7 +122,7 @@ describe("runDailyNotificationSync", () => {
 
     try {
       const klass = await prisma.class.create({
-        data: { teacherId, name: "Sync Test Class", type: "MATH", monthlyFee: 100 },
+        data: { teacherId, name: "Sync Test Class", type: "ANGLAIS", monthlyFee: 100 },
       });
       const pupilUser = await prisma.user.create({
         data: {
@@ -132,7 +132,7 @@ describe("runDailyNotificationSync", () => {
           role: "PUPIL",
           status: "ACTIVE",
           pupilProfile: {
-            create: { requestedType: "MATH", teacherId, classId: klass.id, parentCode: `NPC${Date.now()}` },
+            create: { requestedType: "ANGLAIS", teacherId, classId: klass.id, parentCode: `NPC${Date.now()}` },
           },
         },
       });

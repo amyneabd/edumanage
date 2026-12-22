@@ -9,10 +9,9 @@ import type {
 } from "../api/types";
 
 export const CLASS_TYPE_LABELS: Record<ClassType, string> = {
-  SCIENCE: "Sciences",
-  MATH: "Mathématiques",
-  INFO: "Informatique",
-  ECO: "Économie",
+  ITALIEN: "Italien",
+  ALLEMAND: "Allemand",
+  ANGLAIS: "Anglais",
 };
 
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {

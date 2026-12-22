@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ClipboardList, FileText, Paperclip } from "lucide-react";
+import { ClipboardList, Eye, FileText, MessageSquare, Paperclip, Pin } from "lucide-react";
+import { setPostOptions } from "../../api/hub";
 import { createPost, deletePost, fetchClasses, fetchPosts, gradeSubmission, updatePost } from "../../api/teacher";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState, Spinner } from "../../components/Feedback";
+import { PostComments } from "../../components/hub/PostComments";
+import { usePostFocus } from "../../hooks/usePostFocus";
 import type { ClassSummary, Post, PostType } from "../../api/types";
 import { formatDate } from "../../lib/period";
 
@@ -26,7 +30,10 @@ function toDateInputValue(iso: string | null): string {
 export function FeedPage() {
   const queryClient = useQueryClient();
   const classesQuery = useQuery({ queryKey: ["teacher", "classes"], queryFn: fetchClasses });
-  const [classId, setClassId] = useState("");
+  const [params, setParams] = useSearchParams();
+  const linkedClassId = params.get("class");
+  const [selectedClassId, setSelectedClassId] = useState("");
+  const [alsoPostTo, setAlsoPostTo] = useState<string[]>([]);
   const [content, setContent] = useState("");
   const [isExam, setIsExam] = useState(false);
   const [dueDate, setDueDate] = useState("");
@@ -40,22 +47,26 @@ export function FeedPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Post | null>(null);
 
-  useEffect(() => {
-    if (!classId && classesQuery.data?.length) setClassId(classesQuery.data[0].id);
-  }, [classesQuery.data, classId]);
+  // A notification link names its class; otherwise show the last one picked, or the first.
+  const classId =
+    [linkedClassId, selectedClassId].find((id) => classesQuery.data?.some((c) => c.id === id)) ??
+    classesQuery.data?.[0]?.id ??
+    "";
 
   const postsQuery = useQuery({
     queryKey: ["teacher", "posts", classId],
     queryFn: () => fetchPosts(classId),
     enabled: !!classId,
+    refetchInterval: 30_000,
   });
+  const focusedPostId = usePostFocus(postsQuery.isSuccess);
 
-  const invalidatePosts = () => queryClient.invalidateQueries({ queryKey: ["teacher", "posts", classId] });
+  const invalidatePosts = () => queryClient.invalidateQueries({ queryKey: ["teacher", "posts"] });
 
   const createMutation = useMutation({
     mutationFn: () =>
       createPost({
-        classId,
+        classIds: [classId, ...alsoPostTo],
         type: isExam ? "EXAM" : file ? "FILE" : "TEXT",
         content: content || undefined,
         dueDate: isExam && dueDate ? dueDate : undefined,
@@ -63,7 +74,9 @@ export function FeedPage() {
         file,
       }),
     onSuccess: () => {
-      toast.success(isExam ? "Examen publié." : "Publié dans les publications de la classe.");
+      const count = alsoPostTo.length + 1;
+      toast.success(count > 1 ? `Publié dans ${count} classes.` : isExam ? "Examen publié." : "Publié dans la classe.");
+      setAlsoPostTo([]);
       setContent("");
       setFile(null);
       setIsExam(false);
@@ -103,6 +116,11 @@ export function FeedPage() {
     },
   });
 
+  const pinMutation = useMutation({
+    mutationFn: (post: Post) => setPostOptions(post.id, { pinned: !post.pinnedAt }),
+    onSuccess: invalidatePosts,
+  });
+
   if (classesQuery.isLoading) return <Spinner />;
 
   const classes = classesQuery.data ?? [];
@@ -110,12 +128,7 @@ export function FeedPage() {
 
   if (classes.length === 0) {
     return (
-      <div>
-        <h1 className="text-2xl font-semibold text-ink-900">Communication</h1>
-        <div className="mt-6">
-          <EmptyState title="Créez d'abord une classe" description="Les publications et examens se trouvent dans le canal d'une classe." />
-        </div>
-      </div>
+      <EmptyState title="Créez d'abord une classe" description="Les publications et examens se trouvent dans le canal d'une classe." />
     );
   }
 
@@ -131,13 +144,18 @@ export function FeedPage() {
   });
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-ink-900">Communication</h1>
+    <div>
+      <div className="flex items-center gap-2">
+        <label htmlFor="feed-class" className="text-sm font-medium text-ink-700">
+          Classe
+        </label>
         <select
+          id="feed-class"
           value={classId}
           onChange={(e) => {
-            setClassId(e.target.value);
+            setSelectedClassId(e.target.value);
+            setAlsoPostTo([]);
+            setParams({});
             setEditingId(null);
             setExpandedId(null);
           }}
@@ -201,6 +219,29 @@ export function FeedPage() {
                 />
               </>
             )}
+            {classes.length > 1 && (
+              <fieldset className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
+                <legend className="sr-only">Publier aussi dans d'autres classes</legend>
+                <span className="text-xs text-ink-500" aria-hidden="true">
+                  Publier aussi dans :
+                </span>
+                {classes
+                  .filter((c) => c.id !== classId)
+                  .map((c) => (
+                    <label key={c.id} className="flex items-center gap-1.5 text-xs font-medium text-ink-700">
+                      <input
+                        type="checkbox"
+                        checked={alsoPostTo.includes(c.id)}
+                        onChange={(e) =>
+                          setAlsoPostTo(e.target.checked ? [...alsoPostTo, c.id] : alsoPostTo.filter((id) => id !== c.id))
+                        }
+                        className="rounded-sm focus-ring"
+                      />
+                      {c.name}
+                    </label>
+                  ))}
+              </fieldset>
+            )}
             <div className="ml-auto">
               <Button type="submit" size="sm" disabled={createMutation.isPending || (!content && !file)}>
                 {createMutation.isPending ? "Publication…" : "Publier"}
@@ -255,6 +296,9 @@ export function FeedPage() {
               expanded={expandedId === post.id}
               onToggleExpand={() => setExpandedId(expandedId === post.id ? null : post.id)}
               rosterPupils={activeClass?.pupils ?? []}
+              onTogglePin={() => pinMutation.mutate(post)}
+              pinning={pinMutation.isPending && pinMutation.variables?.id === post.id}
+              focused={focusedPostId === post.id}
             />
           ))
         )}
@@ -289,6 +333,9 @@ function PostCard({
   expanded,
   onToggleExpand,
   rosterPupils,
+  onTogglePin,
+  pinning,
+  focused,
 }: {
   post: Post;
   isEditing: boolean;
@@ -301,26 +348,44 @@ function PostCard({
   expanded: boolean;
   onToggleExpand: () => void;
   rosterPupils: ClassSummary["pupils"];
+  onTogglePin: () => void;
+  pinning: boolean;
+  /** Opened from a notification: scroll here and show the comments. */
+  focused: boolean;
 }) {
   return (
-    <Card className="p-4">
-      <div className="flex items-center justify-between gap-3">
+    <Card id={`post-${post.id}`} className="scroll-mt-4 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex items-center gap-2">
+          {post.pinnedAt && (
+            <span className="flex items-center gap-1 rounded-sm bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-600">
+              <Pin className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
+              Épinglé
+            </span>
+          )}
           <span className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-ink-400">
             {post.type === "FILE" && <FileText className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />}
             {post.type === "EXAM" && <ClipboardList className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />}
             {TYPE_LABELS[post.type]}
           </span>
           {post.editedAt && (
-            <span className="text-xs italic text-ink-400" title={`Modifié le ${new Date(post.editedAt).toLocaleString()}`}>
+            <span className="text-xs italic text-ink-400" title={`Modifié le ${new Date(post.editedAt).toLocaleString("fr-FR")}`}>
               · modifié
             </span>
           )}
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-xs text-ink-400">{new Date(post.createdAt).toLocaleString()}</span>
+          <span className="text-xs text-ink-400">{new Date(post.createdAt).toLocaleString("fr-FR")}</span>
           {!isEditing && (
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onTogglePin}
+                disabled={pinning}
+                className="rounded-sm text-xs font-medium text-accent-600 hover:text-accent-700 focus-ring disabled:opacity-50"
+              >
+                {post.pinnedAt ? "Désépingler" : "Épingler"}
+              </button>
               <button
                 type="button"
                 onClick={onEdit}
@@ -362,9 +427,54 @@ function PostCard({
           {post.type === "EXAM" && (
             <ExamSubmissions post={post} expanded={expanded} onToggleExpand={onToggleExpand} rosterPupils={rosterPupils} />
           )}
+          <PostActivity key={focused ? "focused" : "idle"} post={post} rosterPupils={rosterPupils} commentsOpen={focused} />
         </>
       )}
     </Card>
+  );
+}
+
+/** Who has read the post, and its comment thread. One of the two is open at a time. */
+function PostActivity({
+  post,
+  rosterPupils,
+  commentsOpen,
+}: {
+  post: Post;
+  rosterPupils: ClassSummary["pupils"];
+  commentsOpen: boolean;
+}) {
+  const [open, setOpen] = useState<"comments" | "reads" | null>(commentsOpen ? "comments" : null);
+  const readerIds = new Set(post.reads?.map((r) => r.pupilId));
+  const roster = rosterPupils.filter((p) => p.user.status === "ACTIVE");
+  const notRead = roster.filter((p) => !readerIds.has(p.userId));
+  const toggle = (panel: "comments" | "reads") => setOpen(open === panel ? null : panel);
+  const buttonClass =
+    "focus-ring flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-medium text-ink-500 hover:text-ink-900";
+
+  return (
+    <>
+      <div className="mt-3 flex items-center gap-5">
+        <button type="button" onClick={() => toggle("comments")} aria-expanded={open === "comments"} className={buttonClass}>
+          <MessageSquare className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+          Commentaires ({post.commentCount ?? 0})
+        </button>
+        {roster.length > 0 && (
+          <button type="button" onClick={() => toggle("reads")} aria-expanded={open === "reads"} className={buttonClass}>
+            <Eye className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+            Vu par {roster.length - notRead.length}/{roster.length}
+          </button>
+        )}
+      </div>
+      {open === "comments" && <PostComments role="teacher" postId={post.id} closed={post.commentsClosed} />}
+      {open === "reads" && (
+        <p className="mt-3 border-t border-border pt-3 text-sm text-ink-700">
+          {notRead.length === 0
+            ? "Toute la classe a vu cette publication."
+            : `Pas encore vu par : ${notRead.map((p) => p.user.name).join(", ")}`}
+        </p>
+      )}
+    </>
   );
 }
 

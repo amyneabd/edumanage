@@ -7,10 +7,9 @@ import type { ClassType, User } from "@prisma/client";
 import type { Session } from "@supabase/supabase-js";
 
 const CLASS_TYPE_LABELS_LOWER: Record<ClassType, string> = {
-  SCIENCE: "sciences",
-  MATH: "mathématiques",
-  INFO: "informatique",
-  ECO: "économie",
+  ITALIEN: "italien",
+  ALLEMAND: "allemand",
+  ANGLAIS: "anglais",
 };
 
 export class AuthError extends Error {
@@ -30,7 +29,12 @@ async function createSupabaseUser(email: string, password: string): Promise<stri
   return data.user!.id;
 }
 
-export async function registerTeacher(input: { email: string; password: string; name: string }) {
+export async function registerTeacher(input: {
+  email: string;
+  password: string;
+  name: string;
+  parentAccountsEnabled?: boolean;
+}) {
   const existing = await prisma.user.findUnique({ where: { email: input.email } });
   if (existing) throw new AuthError("Un compte avec cet e-mail existe déjà.", 409);
   const supabaseId = await createSupabaseUser(input.email, input.password);
@@ -45,7 +49,7 @@ export async function registerTeacher(input: { email: string; password: string; 
       name: input.name,
       role: "TEACHER",
       status: "PENDING",
-      teacherProfile: { create: { teacherCode } },
+      teacherProfile: { create: { teacherCode, parentAccountsEnabled: input.parentAccountsEnabled ?? true } },
     },
     include: { teacherProfile: true },
   });
@@ -98,7 +102,7 @@ export async function registerPupil(input: {
     teacherId: teacherProfile.userId,
     type: "PUPIL_REQUEST",
     title: "Nouvelle demande d'élève",
-    body: `${user.name} demande à rejoindre vos classes de ${CLASS_TYPE_LABELS_LOWER[input.requestedType]}.`,
+    body: `${user.name} demande à rejoindre vos classes d'${CLASS_TYPE_LABELS_LOWER[input.requestedType]}.`,
     link: "/teacher/classes",
     dedupeKey: `pupil-request:${user.id}`,
   });

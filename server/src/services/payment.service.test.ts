@@ -28,7 +28,7 @@ beforeAll(async () => {
   teacherId = teacher.id;
 
   const klass = await prisma.class.create({
-    data: { teacherId, name: "Pupil Ledger Class", type: "MATH", monthlyFee: 100 },
+    data: { teacherId, name: "Pupil Ledger Class", type: "ANGLAIS", monthlyFee: 100 },
   });
   classId = klass.id;
   // One weekly session (Monday) — used to compute per-session rates.
@@ -42,7 +42,7 @@ beforeAll(async () => {
       role: "PUPIL",
       status: "ACTIVE",
       pupilProfile: {
-        create: { requestedType: "MATH", teacherId, classId, parentCode: `PLP${Date.now()}` },
+        create: { requestedType: "ANGLAIS", teacherId, classId, parentCode: `PLP${Date.now()}` },
       },
     },
   });

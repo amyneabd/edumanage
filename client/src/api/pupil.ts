@@ -1,12 +1,14 @@
 import { api } from "./client";
 import type {
   AttendanceCalendar,
+  NotificationsResponse,
   OtherClass,
   PaymentHistoryEntry,
   Post,
   PupilGrades,
   PupilHome,
   PupilSwapRequest,
+  PushSubscriptionPayload,
   ScheduleViewResponse,
 } from "./types";
 
@@ -69,4 +71,25 @@ export async function createSwapRequest(input: {
 
 export async function cancelSwapRequest(id: string): Promise<void> {
   await api.delete(`/pupil/swap-requests/${id}`);
+}
+
+export async function fetchPupilNotifications(): Promise<NotificationsResponse> {
+  const { data } = await api.get("/pupil/notifications");
+  return data;
+}
+
+export async function markPupilNotificationRead(id: string) {
+  await api.post(`/pupil/notifications/${id}/read`);
+}
+
+export async function markAllPupilNotificationsRead() {
+  await api.post("/pupil/notifications/read-all");
+}
+
+export async function subscribeToPush(payload: PushSubscriptionPayload): Promise<void> {
+  await api.post("/pupil/push/subscribe", payload);
+}
+
+export async function unsubscribeFromPush(endpoint: string): Promise<void> {
+  await api.delete("/pupil/push/subscribe", { data: { endpoint } });
 }

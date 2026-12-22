@@ -1,17 +1,47 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { changePassword } from "../../api/auth";
 import { extractErrorMessage } from "../../api/client";
+import { updateTeacherSettings } from "../../api/teacher";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { ErrorState } from "../../components/Feedback";
 import { FieldError } from "../../components/FieldError";
 import { Input } from "../../components/Input";
+import { Switch } from "../../components/Switch";
 import { useAuth } from "../../hooks/useAuth";
 import { changePasswordSchema, type ChangePasswordFormValues } from "../../lib/authSchemas";
 import { ROLE_LABELS } from "../../lib/labels";
+
+function ParentAccountsCard({ enabled }: { enabled: boolean }) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: (parentAccountsEnabled: boolean) => updateTeacherSettings({ parentAccountsEnabled }),
+    onSuccess: async (_, parentAccountsEnabled) => {
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+      void queryClient.invalidateQueries({ queryKey: ["teacher"] });
+      toast.success(parentAccountsEnabled ? "Comptes parents activés." : "Comptes parents désactivés.");
+    },
+  });
+
+  return (
+    <Card className="p-6">
+      <Switch
+        checked={enabled}
+        disabled={mutation.isPending}
+        onChange={(checked) => mutation.mutate(checked)}
+        label="Comptes parents"
+        description={
+          enabled
+            ? "Les parents approuvés suivent leur enfant. Si vous désactivez cette option, leur accès et leurs notifications sont suspendus, sans rien supprimer."
+            : "Les élèves n'ont pas de code parent et les parents n'ont aucun accès. Réactivez cette option pour rétablir les liens existants."
+        }
+      />
+    </Card>
+  );
+}
 
 export function SettingsPage() {
   const { user } = useAuth();
@@ -59,6 +89,8 @@ export function SettingsPage() {
             </div>
           </dl>
         </Card>
+
+        {user?.role === "TEACHER" && <ParentAccountsCard enabled={user.parentAccountsEnabled ?? true} />}
 
         <Card className="p-6">
           <h2 className="text-sm font-medium text-ink-700">Modifier le mot de passe</h2>

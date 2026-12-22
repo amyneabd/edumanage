@@ -59,7 +59,7 @@ async function main() {
     data: {
       teacherId: teacher.id,
       name: "Classe Test",
-      type: "MATH",
+      type: "ANGLAIS",
       monthlyFee: 100,
     },
   });
@@ -79,7 +79,7 @@ async function main() {
       status: "ACTIVE",
       pupilProfile: {
         create: {
-          requestedType: "MATH",
+          requestedType: "ANGLAIS",
           teacherId: teacher.id,
           classId: klass.id,
           parentCode,

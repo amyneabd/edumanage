@@ -55,6 +55,7 @@ export async function linksHandler(req: Request, res: Response) {
       pupilId: l.pupilId,
       pupilName: l.pupil.user.name,
       status: l.status,
+      paused: l.paused,
       requestedAt: l.requestedAt,
       respondedAt: l.respondedAt,
     }))

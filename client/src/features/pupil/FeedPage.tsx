@@ -1,14 +1,17 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { toast } from "sonner";
-import { Paperclip } from "lucide-react";
+import { MessageSquare, Paperclip, Pin } from "lucide-react";
+import { markPostsRead } from "../../api/hub";
 import { fetchPupilPosts, submitExam } from "../../api/pupil";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { EmptyState, Spinner } from "../../components/Feedback";
+import { PostComments } from "../../components/hub/PostComments";
+import { usePostFocus } from "../../hooks/usePostFocus";
 import { formatDate } from "../../lib/period";
-import type { PostType } from "../../api/types";
+import type { Post, PostType } from "../../api/types";
 
 const TYPE_LABELS: Record<PostType, string> = { TEXT: "Publication", FILE: "Fichier", EXAM: "Examen" };
 const TYPE_FILTERS: { value: PostType | "ALL"; label: string }[] = [
@@ -78,7 +81,26 @@ function ExamSubmitForm({ postId }: { postId: string }) {
 }
 
 export function PupilFeedPage() {
-  const { data, isLoading } = useQuery({ queryKey: ["pupil", "posts"], queryFn: fetchPupilPosts });
+  const queryClient = useQueryClient();
+  const { data, isLoading, isSuccess } = useQuery({
+    queryKey: ["pupil", "posts"],
+    queryFn: fetchPupilPosts,
+    refetchInterval: 30_000,
+  });
+  const focusedPostId = usePostFocus(isSuccess);
+  // Opening the feed marks everything read on the server, so remember what was new for this visit.
+  const [newIds, setNewIds] = useState<ReadonlySet<string>>(new Set());
+  const unreadKey = (data ?? []).filter((p) => !p.readByMe).map((p) => p.id).join(",");
+
+  useEffect(() => {
+    if (!unreadKey) return;
+    setNewIds((current) => new Set([...current, ...unreadKey.split(",")]));
+    void markPostsRead().then(() => {
+      void queryClient.invalidateQueries({ queryKey: ["pupil", "unread"] });
+      void queryClient.invalidateQueries({ queryKey: ["pupil", "notifications"] });
+    });
+  }, [unreadKey, queryClient]);
+
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<PostType | "ALL">("ALL");
 
@@ -96,11 +118,9 @@ export function PupilFeedPage() {
   });
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="text-2xl font-semibold text-ink-900">Publications de la classe</h1>
-
+    <div>
       {posts.length > 0 && (
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="text"
             value={search}
@@ -133,23 +153,32 @@ export function PupilFeedPage() {
           <EmptyState title="Aucune publication ne correspond à vos filtres" />
         ) : (
           filteredPosts.map((post) => (
-            <Card key={post.id} className="p-4">
-              <div className="flex items-center justify-between">
+            <Card key={post.id} id={`post-${post.id}`} className="scroll-mt-4 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex items-center gap-2">
+                  {newIds.has(post.id) && (
+                    <span className="rounded-sm bg-accent-600 px-2 py-0.5 text-xs font-medium text-white">Nouveau</span>
+                  )}
+                  {post.pinnedAt && (
+                    <span className="flex items-center gap-1 rounded-sm bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-600">
+                      <Pin className="h-3 w-3" strokeWidth={1.8} aria-hidden="true" />
+                      Épinglé
+                    </span>
+                  )}
                   <span className="text-xs font-medium uppercase tracking-wide text-ink-400">
                     {TYPE_LABELS[post.type]}
                   </span>
                   {post.editedAt && (
                     <span
                       className="text-xs italic text-ink-400"
-                      title={`Modifié le ${new Date(post.editedAt).toLocaleString()}`}
+                      title={`Modifié le ${new Date(post.editedAt).toLocaleString("fr-FR")}`}
                     >
                       · modifié
                     </span>
                   )}
                   {post.type === "EXAM" && !post.mySubmission && post.dueDate && <DueBadge dueDate={post.dueDate} />}
                 </div>
-                <span className="text-xs text-ink-400">{new Date(post.createdAt).toLocaleString()}</span>
+                <span className="text-xs text-ink-400">{new Date(post.createdAt).toLocaleString("fr-FR")}</span>
               </div>
               {post.content && <p className="mt-2 whitespace-pre-wrap text-sm text-ink-900">{post.content}</p>}
               {post.fileUrl && (
@@ -203,10 +232,33 @@ export function PupilFeedPage() {
                   )}
                 </div>
               )}
+              <CommentsToggle
+                key={focusedPostId === post.id ? "focused" : "idle"}
+                post={post}
+                initiallyOpen={focusedPostId === post.id}
+              />
             </Card>
           ))
         )}
       </div>
     </div>
+  );
+}
+
+function CommentsToggle({ post, initiallyOpen }: { post: Post; initiallyOpen: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="focus-ring mt-3 flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-medium text-ink-500 hover:text-ink-900"
+      >
+        <MessageSquare className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
+        Commentaires ({post.commentCount ?? 0})
+      </button>
+      {open && <PostComments role="pupil" postId={post.id} closed={post.commentsClosed} />}
+    </>
   );
 }

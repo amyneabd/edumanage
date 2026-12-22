@@ -6,6 +6,7 @@ export interface TeacherRegisterInput {
   name: string;
   email: string;
   password: string;
+  parentAccountsEnabled: boolean;
 }
 
 export interface PupilRegisterInput {

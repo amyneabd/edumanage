@@ -1,7 +1,8 @@
 import { Bell, BellOff } from "lucide-react";
 import { usePushSubscription } from "../hooks/usePushSubscription";
+import type { NotifiedRole } from "./NotificationBell";
 
-export function PushToggle({ role }: { role: "teacher" | "parent" }) {
+export function PushToggle({ role }: { role: NotifiedRole }) {
   const { status, enable, disable } = usePushSubscription(role);
 
   if (status === "unsupported" || status === "loading") return null;

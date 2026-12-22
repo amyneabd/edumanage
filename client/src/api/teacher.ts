@@ -157,15 +157,15 @@ export async function fetchPosts(classId: string): Promise<Post[]> {
 }
 
 export async function createPost(input: {
-  classId: string;
+  classIds: string[];
   type: "TEXT" | "FILE" | "EXAM";
   content?: string;
   dueDate?: string;
   maxGrade?: number | null;
   file?: File | null;
-}): Promise<Post> {
+}): Promise<Post[]> {
   const form = new FormData();
-  form.append("classId", input.classId);
+  for (const classId of input.classIds) form.append("classId", classId);
   form.append("type", input.type);
   if (input.content) form.append("content", input.content);
   if (input.dueDate) form.append("dueDate", input.dueDate);
@@ -198,6 +198,15 @@ export async function gradeSubmission(
 ) {
   const { data } = await api.patch(`/teacher/submissions/${submissionId}/grade`, input);
   return data;
+}
+
+export async function updateClassType(id: string, type: ClassType): Promise<ClassSummary> {
+  const { data } = await api.patch(`/teacher/classes/${id}/type`, { type });
+  return data;
+}
+
+export async function updateTeacherSettings(settings: { parentAccountsEnabled: boolean }): Promise<void> {
+  await api.patch("/teacher/settings", settings);
 }
 
 export async function fetchGradebook(classId: string): Promise<Gradebook> {

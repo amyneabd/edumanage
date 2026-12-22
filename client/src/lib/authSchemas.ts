@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const CLASS_TYPE_VALUES = ["SCIENCE", "MATH", "INFO", "ECO"] as const;
+const CLASS_TYPE_VALUES = ["ITALIEN", "ALLEMAND", "ANGLAIS"] as const;
 
 const name = z.string().trim().min(2, "Entrez votre nom complet.");
 const email = z.string().trim().min(1, "L'e-mail est requis.").email("Entrez une adresse e-mail valide.");
@@ -12,6 +12,7 @@ const teacherFields = z.object({
   email,
   password,
   confirmPassword: z.string().min(1, "Confirmez votre mot de passe."),
+  parentAccountsEnabled: z.boolean(),
 });
 
 const parentFields = z.object({
@@ -30,7 +31,7 @@ const pupilFields = z.object({
   email,
   password,
   confirmPassword: z.string().min(1, "Confirmez votre mot de passe."),
-  requestedType: z.enum(CLASS_TYPE_VALUES, { message: "Choisissez un type de classe." }),
+  requestedType: z.enum(CLASS_TYPE_VALUES, { message: "Choisissez une langue." }),
   teacherCode: z.string().trim().min(1, "Entrez l'identifiant de votre enseignant."),
   phone,
   parentPhone: phone,
