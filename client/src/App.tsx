@@ -46,7 +46,9 @@ const ClassDetailPage = lazy(() =>
   import("./features/teacher/ClassDetailPage").then((m) => ({ default: m.ClassDetailPage })),
 );
 const LedgerPage = lazy(() => import("./features/teacher/LedgerPage").then((m) => ({ default: m.LedgerPage })));
-const FeedPage = lazy(() => import("./features/teacher/FeedPage").then((m) => ({ default: m.FeedPage })));
+const TeacherCommunicationPage = lazy(() =>
+  import("./features/communication/CommunicationPage").then((m) => ({ default: m.TeacherCommunicationPage })),
+);
 const GradebookPage = lazy(() =>
   import("./features/teacher/GradebookPage").then((m) => ({ default: m.GradebookPage })),
 );
@@ -63,7 +65,9 @@ const PupilPaymentsPage = lazy(() =>
 const PupilGradesPage = lazy(() =>
   import("./features/pupil/GradesPage").then((m) => ({ default: m.PupilGradesPage })),
 );
-const PupilFeedPage = lazy(() => import("./features/pupil/FeedPage").then((m) => ({ default: m.PupilFeedPage })));
+const PupilCommunicationPage = lazy(() =>
+  import("./features/communication/CommunicationPage").then((m) => ({ default: m.PupilCommunicationPage })),
+);
 const ParentHomePage = lazy(() =>
   import("./features/parent/HomePage").then((m) => ({ default: m.ParentHomePage })),
 );
@@ -102,7 +106,7 @@ const pupilNav = [
   { to: "/pupil/attendance", label: "Présences", icon: ClipboardCheck },
   { to: "/pupil/payments", label: "Paiements", icon: Wallet },
   { to: "/pupil/grades", label: "Notes", icon: GraduationCap },
-  { to: "/pupil/feed", label: "Publications de la classe", icon: MessageSquare },
+  { to: "/pupil/feed", label: "Communication", icon: MessageSquare },
 ];
 
 const parentNav = [
@@ -149,19 +153,19 @@ export default function App() {
               <Route path="/teacher/classes/:id" element={withSuspense(<ClassDetailPage />)} />
               <Route path="/teacher/ledger" element={withSuspense(<LedgerPage />)} />
               <Route path="/teacher/gradebook" element={withSuspense(<GradebookPage />)} />
-              <Route path="/teacher/feed" element={withSuspense(<FeedPage />)} />
+              <Route path="/teacher/feed" element={withSuspense(<TeacherCommunicationPage />)} />
               <Route path="/teacher/settings" element={withSuspense(<SettingsPage />)} />
             </Route>
           </Route>
 
           <Route element={<RequireRole role="PUPIL" />}>
-            <Route element={<AppLayout navItems={pupilNav} brand="Élève" />}>
+            <Route element={<AppLayout navItems={pupilNav} brand="Élève" notifications="pupil" />}>
               <Route path="/pupil/home" element={withSuspense(<PupilHomePage />)} />
               <Route path="/pupil/schedule" element={withSuspense(<PupilSchedulePage />)} />
               <Route path="/pupil/attendance" element={withSuspense(<PupilAttendancePage />)} />
               <Route path="/pupil/payments" element={withSuspense(<PupilPaymentsPage />)} />
               <Route path="/pupil/grades" element={withSuspense(<PupilGradesPage />)} />
-              <Route path="/pupil/feed" element={withSuspense(<PupilFeedPage />)} />
+              <Route path="/pupil/feed" element={withSuspense(<PupilCommunicationPage />)} />
               <Route path="/pupil/settings" element={withSuspense(<SettingsPage />)} />
             </Route>
           </Route>

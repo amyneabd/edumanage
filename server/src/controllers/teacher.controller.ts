@@ -13,6 +13,7 @@ import {
   rejectPupilRequest,
   removePupilFromClass,
   updateClassFee,
+  updateClassType,
   updateSchedule,
 } from "../services/class.service.js";
 import {
@@ -30,7 +31,10 @@ import {
   deletePost,
   getGradebook,
   gradeSubmission,
+  isPostFileStillUsed,
   listPostsForClass,
+  setPostOptions,
+  toTeacherPost,
   updatePost,
 } from "../services/post.service.js";
 import { SwapError, listSwapRequestsForTeacher, respondToSwapRequest } from "../services/swap.service.js";
@@ -40,6 +44,7 @@ import {
   listParentRequestsForClass,
   respondToParentLink,
 } from "../services/parent.service.js";
+import { setParentAccountsEnabled } from "../services/parentAccess.service.js";
 import { getActiveVacationPeriod, getVacationScheduleEntries } from "../services/vacation.service.js";
 
 function handleServiceError(err: unknown, res: Response) {
@@ -110,9 +115,11 @@ export async function listClasses(req: Request, res: Response) {
   res.json(classes);
 }
 
+const classTypeSchema = z.enum(["ITALIEN", "ALLEMAND", "ANGLAIS"]);
+
 const createClassSchema = z.object({
   name: z.string().min(1),
-  type: z.enum(["SCIENCE", "MATH", "INFO", "ECO"]),
+  type: classTypeSchema,
   monthlyFee: z.number().min(0).max(100000).nullable().optional(),
 });
 
@@ -140,6 +147,32 @@ export async function updateClassFeeHandler(req: Request, res: Response) {
   } catch (err) {
     if (!handleServiceError(err, res)) throw err;
   }
+}
+
+const typeSchema = z.object({ type: classTypeSchema });
+
+export async function updateClassTypeHandler(req: Request, res: Response) {
+  const parsed = typeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Entrée invalide" });
+    return;
+  }
+  try {
+    res.json(await updateClassType(req.user!.id, req.params.id as string, parsed.data.type));
+  } catch (err) {
+    if (!handleServiceError(err, res)) throw err;
+  }
+}
+
+const settingsSchema = z.object({ parentAccountsEnabled: z.boolean() });
+
+export async function updateSettingsHandler(req: Request, res: Response) {
+  const parsed = settingsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Entrée invalide" });
+    return;
+  }
+  res.json(await setParentAccountsEnabled(req.user!.id, parsed.data.parentAccountsEnabled));
 }
 
 export async function classDetail(req: Request, res: Response) {
@@ -291,17 +324,22 @@ export async function listPosts(req: Request, res: Response) {
     return;
   }
   const posts = await listPostsForClass(classId);
-  res.json(posts);
+  res.json(posts.map(toTeacherPost));
 }
 
 export async function createPostHandler(req: Request, res: Response) {
-  const { classId, type, content, dueDate, maxGrade } = req.body;
-  if (!classId || !type) {
+  const { type, content, dueDate, maxGrade } = req.body;
+  // Multipart sends one classId as a string and several as an array.
+  const parsedClassIds = z
+    .preprocess((v) => (typeof v === "string" ? [v] : v), z.array(z.string().min(1)).min(1).max(50))
+    .safeParse(req.body.classId);
+  if (!parsedClassIds.success || !["TEXT", "FILE", "EXAM"].includes(type)) {
     res.status(400).json({ error: "classId et type sont requis" });
     return;
   }
-  const owns = await prisma.class.findFirst({ where: { id: classId, teacherId: req.user!.id } });
-  if (!owns) {
+  const classIds = [...new Set(parsedClassIds.data)];
+  const owned = await prisma.class.count({ where: { id: { in: classIds }, teacherId: req.user!.id } });
+  if (owned !== classIds.length) {
     res.status(404).json({ error: "Classe introuvable." });
     return;
   }
@@ -310,17 +348,22 @@ export async function createPostHandler(req: Request, res: Response) {
   const saved = file ? await saveFile(file.buffer, file.originalname, file.mimetype) : null;
   const parsedMaxGrade =
     maxGrade !== undefined && maxGrade !== "" ? Number(maxGrade) : null;
-  const post = await createPost({
-    classId,
-    authorId: req.user!.id,
-    type,
-    content: content || undefined,
-    fileUrl: saved?.url,
-    fileName: file ? file.originalname : undefined,
-    dueDate: dueDate || undefined,
-    maxGrade: parsedMaxGrade !== null && !Number.isNaN(parsedMaxGrade) ? parsedMaxGrade : null,
-  });
-  res.status(201).json(post);
+  const posts = [];
+  for (const classId of classIds) {
+    posts.push(
+      await createPost({
+        classId,
+        authorId: req.user!.id,
+        type,
+        content: content || undefined,
+        fileUrl: saved?.url,
+        fileName: file ? file.originalname : undefined,
+        dueDate: dueDate || undefined,
+        maxGrade: parsedMaxGrade !== null && !Number.isNaN(parsedMaxGrade) ? parsedMaxGrade : null,
+      })
+    );
+  }
+  res.status(201).json(posts);
 }
 
 export async function updatePostHandler(req: Request, res: Response) {
@@ -336,7 +379,7 @@ export async function updatePostHandler(req: Request, res: Response) {
       fileName: file ? file.originalname : undefined,
       maxGrade: maxGrade !== undefined ? (maxGrade === "" ? null : Number(maxGrade)) : undefined,
     });
-    if (file && previous?.fileUrl && previous.fileUrl !== post.fileUrl) {
+    if (file && previous?.fileUrl && previous.fileUrl !== post.fileUrl && !(await isPostFileStillUsed(previous.fileUrl))) {
       await deleteFile(path.basename(previous.fileUrl));
     }
     res.json(post);
@@ -348,10 +391,26 @@ export async function updatePostHandler(req: Request, res: Response) {
 export async function deletePostHandler(req: Request, res: Response) {
   try {
     const post = await deletePost(req.params.id as string, req.user!.id);
-    if (post.fileUrl) {
+    if (post.fileUrl && !(await isPostFileStillUsed(post.fileUrl))) {
       await deleteFile(path.basename(post.fileUrl));
     }
+    for (const url of post.commentAttachmentUrls) await deleteFile(path.basename(url));
     res.status(204).send();
+  } catch (err) {
+    if (!handleServiceError(err, res)) throw err;
+  }
+}
+
+const postOptionsSchema = z.object({ pinned: z.boolean().optional(), commentsClosed: z.boolean().optional() });
+
+export async function updatePostOptionsHandler(req: Request, res: Response) {
+  const parsed = postOptionsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Entrée invalide" });
+    return;
+  }
+  try {
+    res.json(await setPostOptions(req.params.id as string, req.user!.id, parsed.data));
   } catch (err) {
     if (!handleServiceError(err, res)) throw err;
   }

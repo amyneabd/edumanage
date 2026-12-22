@@ -6,7 +6,8 @@ import type { LucideIcon } from "lucide-react";
 import { Menu, X } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { logout } from "../api/auth";
-import { NotificationBell } from "./NotificationBell";
+import { useUnread } from "../hooks/useUnread";
+import { NotificationBell, type NotifiedRole } from "./NotificationBell";
 import { PushToggle } from "./PushToggle";
 import { Logo } from "./Logo";
 
@@ -23,12 +24,14 @@ export function AppLayout({
 }: {
   navItems: NavItem[];
   brand: string;
-  notifications?: "teacher" | "parent";
+  notifications?: NotifiedRole;
 }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const unread = useUnread(notifications === "teacher" || notifications === "pupil" ? notifications : null);
+  const unreadTotal = unread.messages + unread.posts;
   const roleBase = location.pathname.split("/")[1] || "";
   const settingsPath = `/${roleBase}/settings`;
 
@@ -111,6 +114,12 @@ export function AppLayout({
                     />
                   )}
                   {item.label}
+                  {item.to.endsWith("/feed") && unreadTotal > 0 && (
+                    <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-600 px-1.5 text-xs font-semibold text-white">
+                      {unreadTotal > 99 ? "99+" : unreadTotal}
+                      <span className="sr-only"> non lus</span>
+                    </span>
+                  )}
                 </>
               )}
             </NavLink>

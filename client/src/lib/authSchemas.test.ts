@@ -11,6 +11,7 @@ describe("registerSchema", () => {
   it("accepts a valid TEACHER submission", () => {
     const result = registerSchema.safeParse({
       role: "TEACHER",
+      parentAccountsEnabled: true,
       name: "Ada Lovelace",
       email: "ada@example.com",
       password: "secret1",
@@ -26,8 +27,10 @@ describe("registerSchema", () => {
       email: "grace@example.com",
       password: "secret1",
       confirmPassword: "secret1",
-      requestedType: "MATH",
+      requestedType: "ANGLAIS",
       teacherCode: "ABC123",
+      phone: "20123456",
+      parentPhone: "20654321",
     });
     expect(result.success).toBe(true);
   });
@@ -39,7 +42,7 @@ describe("registerSchema", () => {
       email: "grace@example.com",
       password: "secret1",
       confirmPassword: "secret1",
-      requestedType: "MATH",
+      requestedType: "ANGLAIS",
       teacherCode: "",
     });
     expect(result.success).toBe(false);
@@ -48,6 +51,7 @@ describe("registerSchema", () => {
   it("rejects mismatched password/confirmPassword and flags the confirmPassword field", () => {
     const result = registerSchema.safeParse({
       role: "TEACHER",
+      parentAccountsEnabled: true,
       name: "Ada Lovelace",
       email: "ada@example.com",
       password: "secret1",
@@ -62,6 +66,7 @@ describe("registerSchema", () => {
   it("rejects an invalid email", () => {
     const result = registerSchema.safeParse({
       role: "TEACHER",
+      parentAccountsEnabled: true,
       name: "Ada Lovelace",
       email: "not-an-email",
       password: "secret1",
@@ -73,6 +78,7 @@ describe("registerSchema", () => {
   it("rejects a password shorter than 6 characters", () => {
     const result = registerSchema.safeParse({
       role: "TEACHER",
+      parentAccountsEnabled: true,
       name: "Ada Lovelace",
       email: "ada@example.com",
       password: "abc",

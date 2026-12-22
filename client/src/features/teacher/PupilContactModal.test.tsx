@@ -13,7 +13,7 @@ const pupil: PupilDetail = {
   status: "ACTIVE",
   classId: "c1",
   className: "Advanced Math",
-  classType: "MATH",
+  classType: "ANGLAIS",
   scheduleSlots: [],
 };
 

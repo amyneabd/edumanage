@@ -30,6 +30,7 @@ import {
   rejectPupilRequest,
   startVacation as startVacationApi,
 } from "../../api/teacher";
+import { useAuth } from "../../hooks/useAuth";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { ClassTypeBadge, SwapStatusBadge } from "../../components/Badge";
@@ -40,7 +41,7 @@ import type { ClassType, PupilRequest, TeacherParentRequest, TeacherSwapRequest 
 import { formatDate } from "../../lib/period";
 import { CLASS_TYPE_LABELS } from "../../lib/labels";
 
-const CLASS_TYPES: ClassType[] = ["SCIENCE", "MATH", "INFO", "ECO"];
+const CLASS_TYPES: ClassType[] = ["ANGLAIS", "ALLEMAND", "ITALIEN"];
 
 function RequestCard({
   request,
@@ -342,9 +343,11 @@ export function VacationBanner() {
 
 export function ClassesPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const parentAccounts = user?.parentAccountsEnabled !== false;
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
-  const [type, setType] = useState<ClassType>("MATH");
+  const [type, setType] = useState<ClassType>("ANGLAIS");
   const [monthlyFee, setMonthlyFee] = useState("");
 
   const sensors = useSensors(
@@ -361,6 +364,7 @@ export function ClassesPage() {
   const parentRequestsQuery = useQuery({
     queryKey: ["teacher", "parent-requests"],
     queryFn: fetchAllParentRequests,
+    enabled: parentAccounts,
   });
 
   const invalidateAll = () => {
@@ -517,31 +521,33 @@ export function ClassesPage() {
           )}
         </section>
 
-        <section className="mt-8">
-          <h2 className="text-sm font-medium text-ink-700">Demandes de lien parent</h2>
-          {parentRequestsQuery.isLoading ? (
-            <Spinner />
-          ) : parentRequests.length === 0 ? (
-            <div className="mt-2">
-              <EmptyState
-                title="Aucune demande de parent en attente"
-                description="Les parents demandant à se lier à un compte élève apparaîtront ici."
-              />
-            </div>
-          ) : (
-            <div className="mt-2 space-y-2">
-              {parentRequests.map((r) => (
-                <ParentRequestRow
-                  key={r.id}
-                  request={r}
-                  isPending={approveParentMutation.isPending || declineParentMutation.isPending}
-                  onApprove={() => approveParentMutation.mutate(r.id)}
-                  onDecline={() => declineParentMutation.mutate(r.id)}
+        {parentAccounts && (
+          <section className="mt-8">
+            <h2 className="text-sm font-medium text-ink-700">Demandes de lien parent</h2>
+            {parentRequestsQuery.isLoading ? (
+              <Spinner />
+            ) : parentRequests.length === 0 ? (
+              <div className="mt-2">
+                <EmptyState
+                  title="Aucune demande de parent en attente"
+                  description="Les parents demandant à se lier à un compte élève apparaîtront ici."
                 />
-              ))}
-            </div>
-          )}
-        </section>
+              </div>
+            ) : (
+              <div className="mt-2 space-y-2">
+                {parentRequests.map((r) => (
+                  <ParentRequestRow
+                    key={r.id}
+                    request={r}
+                    isPending={approveParentMutation.isPending || declineParentMutation.isPending}
+                    onApprove={() => approveParentMutation.mutate(r.id)}
+                    onDecline={() => declineParentMutation.mutate(r.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         <section className="mt-8">
           <h2 className="text-sm font-medium text-ink-700">Classes</h2>
@@ -582,11 +588,11 @@ export function ClassesPage() {
               aria-required="true"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="ex. Maths A - Soirs"
+              placeholder="ex. Anglais B1 - Soirs"
             />
           </div>
           <div>
-            <label htmlFor="new-class-type" className="text-sm font-medium text-ink-700">Type</label>
+            <label htmlFor="new-class-type" className="text-sm font-medium text-ink-700">Langue</label>
             <select
               id="new-class-type"
               value={type}

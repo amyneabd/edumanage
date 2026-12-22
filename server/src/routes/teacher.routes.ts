@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireActive, requireAuth, requireRole } from "../middleware/auth.middleware.js";
-import { upload } from "../middleware/upload.middleware.js";
+import { upload, uploadAttachment } from "../middleware/upload.middleware.js";
 import {
   allParentRequestsHandler,
   approveParentRequestHandler,
@@ -27,10 +27,23 @@ import {
   rejectPupilRequestHandler,
   swapRequestsHandler,
   updateClassFeeHandler,
+  updateClassTypeHandler,
   updatePayment,
   updatePostHandler,
+  updatePostOptionsHandler,
   updateScheduleHandler,
+  updateSettingsHandler,
 } from "../controllers/teacher.controller.js";
+import {
+  addCommentHandler,
+  conversationsHandler,
+  deleteCommentHandler,
+  listCommentsHandler,
+  readTeacherConversationHandler,
+  sendTeacherMessageHandler,
+  teacherConversationHandler,
+  teacherUnreadHandler,
+} from "../controllers/hub.controller.js";
 import {
   getNotifications,
   readAllNotificationsHandler,
@@ -64,12 +77,14 @@ export const teacherRouter = Router();
 teacherRouter.use(requireAuth, requireRole("TEACHER"), requireActive);
 
 teacherRouter.get("/overview", overview);
+teacherRouter.patch("/settings", updateSettingsHandler);
 
 teacherRouter.get("/classes", listClasses);
 teacherRouter.post("/classes", createClassHandler);
 teacherRouter.get("/classes/:id", classDetail);
 teacherRouter.patch("/classes/:id/schedule", updateScheduleHandler);
 teacherRouter.patch("/classes/:id/fee", updateClassFeeHandler);
+teacherRouter.patch("/classes/:id/type", updateClassTypeHandler);
 teacherRouter.delete("/classes/:id/pupils/:pupilId", deletePupilFromClass);
 teacherRouter.get("/classes/:id/parent-requests", parentRequestsHandler);
 
@@ -98,7 +113,17 @@ teacherRouter.patch("/ledger/:pupilId/payment", updatePayment);
 teacherRouter.get("/posts", listPosts);
 teacherRouter.post("/posts", upload.single("file"), createPostHandler);
 teacherRouter.patch("/posts/:id", upload.single("file"), updatePostHandler);
+teacherRouter.patch("/posts/:id/options", updatePostOptionsHandler);
 teacherRouter.delete("/posts/:id", deletePostHandler);
+teacherRouter.get("/posts/:postId/comments", listCommentsHandler);
+teacherRouter.post("/posts/:postId/comments", uploadAttachment, addCommentHandler);
+teacherRouter.delete("/comments/:commentId", deleteCommentHandler);
+
+teacherRouter.get("/unread", teacherUnreadHandler);
+teacherRouter.get("/conversations", conversationsHandler);
+teacherRouter.get("/conversations/:pupilId", teacherConversationHandler);
+teacherRouter.post("/conversations/:pupilId", uploadAttachment, sendTeacherMessageHandler);
+teacherRouter.post("/conversations/:pupilId/read", readTeacherConversationHandler);
 
 teacherRouter.get("/gradebook", gradebookHandler);
 teacherRouter.patch("/submissions/:id/grade", gradeSubmissionHandler);

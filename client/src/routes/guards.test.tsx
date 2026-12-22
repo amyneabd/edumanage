@@ -12,6 +12,7 @@ const baseUser: Me = {
   status: "ACTIVE",
   teacherCode: null,
   parentCode: null,
+  parentAccountsEnabled: null,
 };
 
 describe("roleHome", () => {

@@ -1,6 +1,6 @@
 export type Role = "ADMIN" | "TEACHER" | "PUPIL" | "PARENT";
 export type UserStatus = "PENDING" | "ACTIVE" | "REJECTED";
-export type ClassType = "SCIENCE" | "MATH" | "INFO" | "ECO";
+export type ClassType = "ITALIEN" | "ALLEMAND" | "ANGLAIS";
 export type PaymentStatus = "PAID" | "UNPAID" | "INCOMPLETE";
 export type PostType = "TEXT" | "FILE" | "EXAM";
 export type NotificationType =
@@ -13,7 +13,10 @@ export type NotificationType =
   | "PARENT_REQUEST"
   | "POST_PUBLISHED"
   | "ABSENCE"
-  | "SUBMISSION_MISSING";
+  | "SUBMISSION_MISSING"
+  | "NEW_MESSAGE"
+  | "NEW_COMMENT"
+  | "EXAM_GRADED";
 export type SwapRequestStatus = "PENDING" | "APPROVED" | "DECLINED";
 export type ParentLinkStatus = "PENDING" | "ACTIVE" | "REJECTED";
 
@@ -24,7 +27,52 @@ export interface Me {
   role: Role;
   status: UserStatus;
   teacherCode: string | null;
+  /** Null for non-pupils, and for pupils whose teacher doesn't use parent accounts. */
   parentCode: string | null;
+  /** Teachers only; null for every other role. */
+  parentAccountsEnabled: boolean | null;
+}
+
+export interface Attachment {
+  attachmentUrl: string | null;
+  attachmentName: string | null;
+  attachmentKind: "IMAGE" | "FILE" | "AUDIO" | null;
+}
+
+export interface Message extends Attachment {
+  id: string;
+  fromTeacher: boolean;
+  content: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface ConversationPage {
+  with: { id: string; name: string; className: string | null };
+  hasMore: boolean;
+  messages: Message[];
+}
+
+export interface ConversationSummary {
+  pupilId: string;
+  name: string;
+  classId: string | null;
+  className: string | null;
+  unread: number;
+  lastMessage: { preview: string; fromTeacher: boolean; createdAt: string } | null;
+}
+
+export interface PostComment extends Attachment {
+  id: string;
+  postId: string;
+  content: string | null;
+  createdAt: string;
+  author: { id: string; name: string; role: Role };
+}
+
+export interface UnreadCounts {
+  messages: number;
+  posts: number;
 }
 
 export interface ScheduleSlot {
@@ -250,6 +298,14 @@ export interface Post {
   maxGrade: number | null;
   createdAt: string;
   editedAt: string | null;
+  pinnedAt: string | null;
+  commentsClosed: boolean;
+  /** Absent for parents, who don't see comments. */
+  commentCount?: number;
+  /** Pupil view only. */
+  readByMe?: boolean;
+  /** Teacher view only. */
+  reads?: { pupilId: string; readAt: string }[];
   class?: { id: string; name: string; type: ClassType };
   submissions?: PostSubmissionEntry[];
   mySubmission?: {
@@ -457,6 +513,8 @@ export interface ParentLink {
   status: ParentLinkStatus;
   requestedAt: string;
   respondedAt: string | null;
+  /** The teacher has turned parent accounts off, so access is suspended. */
+  paused: boolean;
 }
 
 export interface TeacherParentRequest {

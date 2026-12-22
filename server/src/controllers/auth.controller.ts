@@ -13,6 +13,7 @@ import {
   resendVerification,
   verifyEmail,
 } from "../services/auth.service.js";
+import { parentAccountsEnabled } from "../services/parentAccess.service.js";
 import { prisma } from "../utils/prisma.js";
 import { clearAuthCookies, getAuthCookies, setAuthCookies } from "../utils/authCookies.js";
 
@@ -21,13 +22,14 @@ const teacherSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(6),
+  parentAccountsEnabled: z.boolean().optional(),
 });
 const pupilSchema = z.object({
   role: z.literal("PUPIL"),
   name: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(6),
-  requestedType: z.enum(["SCIENCE", "MATH", "INFO", "ECO"]),
+  requestedType: z.enum(["ITALIEN", "ALLEMAND", "ANGLAIS"]),
   teacherCode: z.string().min(4),
   phone: z.string().min(6),
   parentPhone: z.string().min(6),
@@ -195,6 +197,7 @@ export async function me(req: Request, res: Response) {
     req.user.role === "TEACHER" ? await prisma.teacherProfile.findUnique({ where: { userId: req.user.id } }) : null;
   const pupilProfile =
     req.user.role === "PUPIL" ? await prisma.pupilProfile.findUnique({ where: { userId: req.user.id } }) : null;
+  const showParentCode = pupilProfile ? await parentAccountsEnabled(pupilProfile.teacherId) : false;
   res.json({
     id: req.user.id,
     name: req.user.name,
@@ -202,6 +205,7 @@ export async function me(req: Request, res: Response) {
     role: req.user.role,
     status: req.user.status,
     teacherCode: teacherProfile?.teacherCode ?? null,
-    parentCode: pupilProfile?.parentCode ?? null,
+    parentCode: showParentCode ? (pupilProfile?.parentCode ?? null) : null,
+    parentAccountsEnabled: teacherProfile?.parentAccountsEnabled ?? null,
   });
 }

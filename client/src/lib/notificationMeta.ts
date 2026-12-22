@@ -1,5 +1,5 @@
 import type { NotificationType } from "../api/types";
-import { UserPlus, FileText, CreditCard, Trophy, CalendarClock, Users, BookOpen, UserX, AlertTriangle } from "lucide-react";
+import { UserPlus, FileText, CreditCard, Trophy, CalendarClock, Users, BookOpen, UserX, AlertTriangle, MessageSquare, GraduationCap } from "lucide-react";
 import type { ComponentType } from "react";
 
 export const NOTIFICATION_META: Record<NotificationType, { Icon: ComponentType<{ className?: string }>; color: string }> = {
@@ -13,4 +13,7 @@ export const NOTIFICATION_META: Record<NotificationType, { Icon: ComponentType<{
   POST_PUBLISHED: { Icon: BookOpen, color: "bg-accent-50 text-accent-600" },
   ABSENCE: { Icon: UserX, color: "bg-danger-100 text-danger-700" },
   SUBMISSION_MISSING: { Icon: AlertTriangle, color: "bg-warning-100 text-warning-700" },
+  NEW_MESSAGE: { Icon: MessageSquare, color: "bg-accent-50 text-accent-600" },
+  NEW_COMMENT: { Icon: MessageSquare, color: "bg-accent-50 text-accent-600" },
+  EXAM_GRADED: { Icon: GraduationCap, color: "bg-success-50 text-success-600" },
 };

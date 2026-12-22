@@ -37,6 +37,12 @@ export async function updateClassFee(teacherId: string, classId: string, monthly
   return prisma.class.update({ where: { id: classId }, data: { monthlyFee } });
 }
 
+export async function updateClassType(teacherId: string, classId: string, type: ClassType) {
+  const klass = await prisma.class.findFirst({ where: { id: classId, teacherId } });
+  if (!klass) throw new ClassError("Classe introuvable.", 404);
+  return prisma.class.update({ where: { id: classId }, data: { type } });
+}
+
 export async function getClassDetail(teacherId: string, classId: string) {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);

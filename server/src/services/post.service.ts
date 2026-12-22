@@ -16,9 +16,79 @@ export function listPostsForClass(classId: string) {
         include: { pupil: { include: { user: { select: { name: true, email: true } } } } },
         orderBy: { submittedAt: "desc" },
       },
+      reads: { select: { pupilId: true, readAt: true } },
+      _count: { select: { comments: true } },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ pinnedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
   });
+}
+
+type ClassPost = Awaited<ReturnType<typeof listPostsForClass>>[number];
+
+/** What a pupil sees of a post: their own submission only, and never who else has read it. */
+export function toPupilPost({ submissions, reads, _count, ...post }: ClassPost, pupilId: string) {
+  return {
+    ...post,
+    commentCount: _count.comments,
+    readByMe: reads.some((r) => r.pupilId === pupilId),
+    mySubmission: submissions.find((s) => s.pupilId === pupilId) ?? null,
+  };
+}
+
+/** What a parent sees: the post and their child's submission, with no trace of class comments or reads. */
+export function toParentPost({ submissions, reads: _reads, _count, ...post }: ClassPost, pupilId: string) {
+  return { ...post, mySubmission: submissions.find((s) => s.pupilId === pupilId) ?? null };
+}
+
+/** What the class's teacher sees. */
+export function toTeacherPost({ _count, ...post }: ClassPost) {
+  return { ...post, commentCount: _count.comments };
+}
+
+/** Marks every post of the pupil's class as read. Called when the pupil opens the feed. */
+export async function markClassPostsRead(pupilId: string) {
+  const profile = await prisma.pupilProfile.findUnique({ where: { userId: pupilId }, select: { classId: true } });
+  if (!profile?.classId) return;
+  const unread = await prisma.post.findMany({
+    where: { classId: profile.classId, reads: { none: { pupilId } } },
+    select: { id: true },
+  });
+  if (unread.length === 0) return;
+  await prisma.postRead.createMany({
+    data: unread.map((p) => ({ postId: p.id, pupilId })),
+    skipDuplicates: true,
+  });
+  // The bell shouldn't keep announcing posts the pupil has just seen.
+  await prisma.notification.updateMany({
+    where: { pupilId, type: "POST_PUBLISHED", read: false },
+    data: { read: true },
+  });
+}
+
+export async function countUnreadPosts(pupilId: string) {
+  const profile = await prisma.pupilProfile.findUnique({ where: { userId: pupilId }, select: { classId: true } });
+  if (!profile?.classId) return 0;
+  return prisma.post.count({ where: { classId: profile.classId, reads: { none: { pupilId } } } });
+}
+
+export async function setPostOptions(
+  postId: string,
+  teacherId: string,
+  input: { pinned?: boolean; commentsClosed?: boolean }
+) {
+  await getOwnedPost(postId, teacherId);
+  return prisma.post.update({
+    where: { id: postId },
+    data: {
+      pinnedAt: input.pinned === undefined ? undefined : input.pinned ? new Date() : null,
+      commentsClosed: input.commentsClosed,
+    },
+  });
+}
+
+/** A file posted to several classes at once is stored once, so only delete it with its last post. */
+export async function isPostFileStillUsed(fileUrl: string) {
+  return (await prisma.post.count({ where: { fileUrl } })) > 0;
 }
 
 /** All posts across every class owned by this teacher, newest first (used by the admin dossier view). */
@@ -72,8 +142,12 @@ export async function updatePost(
 
 export async function deletePost(postId: string, teacherId: string) {
   const post = await getOwnedPost(postId, teacherId);
+  const attachments = await prisma.postComment.findMany({
+    where: { postId, attachmentUrl: { not: null } },
+    select: { attachmentUrl: true },
+  });
   await prisma.post.delete({ where: { id: postId } });
-  return post;
+  return { ...post, commentAttachmentUrls: attachments.map((a) => a.attachmentUrl!) };
 }
 
 export async function createPost(input: {
@@ -105,6 +179,14 @@ export async function createPost(input: {
   });
   const kind = input.type === "EXAM" ? "un nouvel examen" : input.type === "FILE" ? "un nouveau fichier" : "une nouvelle publication";
   for (const pupil of pupils) {
+    await createNotification({
+      pupilId: pupil.userId,
+      type: "POST_PUBLISHED",
+      title: input.type === "EXAM" ? "Nouvel examen" : "Nouvelle publication",
+      body: `Votre enseignant a partagé ${kind}${input.content ? ` : "${input.content.slice(0, 60)}"` : "."}`,
+      link: `/pupil/feed?post=${post.id}`,
+      dedupeKey: `post-published:${post.id}`,
+    });
     await notifyParentsOfPupil(pupil.userId, {
       type: "POST_PUBLISHED",
       title: "Nouvelle publication",
@@ -190,7 +272,7 @@ export async function gradeSubmission(
     }
   }
 
-  return prisma.postSubmission.update({
+  const graded = await prisma.postSubmission.update({
     where: { id: submissionId },
     data: {
       grade: input.grade,
@@ -198,6 +280,20 @@ export async function gradeSubmission(
       gradedAt: input.grade === null ? null : new Date(),
     },
   });
+
+  if (input.grade !== null) {
+    const outOf = submission.post.maxGrade !== null ? `/${submission.post.maxGrade}` : "";
+    await createNotification({
+      pupilId: submission.pupilId,
+      type: "EXAM_GRADED",
+      title: "Examen noté",
+      body: `${submission.post.content?.slice(0, 60) ?? "Examen"} : ${input.grade}${outOf}`,
+      link: "/pupil/grades",
+      dedupeKey: `exam-graded:${submissionId}`,
+      collapse: true,
+    });
+  }
+  return graded;
 }
 
 export async function getGradebook(teacherId: string, classId: string) {

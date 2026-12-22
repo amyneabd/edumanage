@@ -52,7 +52,7 @@ async function main() {
       data: {
         teacherId: teacher.id,
         name: "Test Class",
-        type: "MATH",
+        type: "ANGLAIS",
         monthlyFee: 150,
         scheduleSlots: {
           create: [{ dayOfWeek: 1, startTime: "16:00", endTime: "17:00" }],
@@ -81,7 +81,7 @@ async function main() {
         emailVerifiedAt: now,
         pupilProfile: {
           create: {
-            requestedType: "MATH",
+            requestedType: "ANGLAIS",
             teacherId: teacher.id,
             classId: klass.id,
             parentCode: pCode,

@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { listPostsForClass, submitToExam, getOwnGrades, PostError } from "../services/post.service.js";
+import { listPostsForClass, submitToExam, getOwnGrades, toPupilPost, PostError } from "../services/post.service.js";
 import { AttendanceError, getOwnAttendanceCalendar } from "../services/attendance.service.js";
 import { PaymentError, getOwnPaymentHistory } from "../services/payment.service.js";
 import { PupilError, getHomeSnapshot, getPupilProfileWithClass } from "../services/pupil.service.js";
@@ -71,12 +71,7 @@ export async function posts(req: Request, res: Response) {
     return;
   }
   const items = await listPostsForClass(profile.classId);
-  const withOwnSubmission = items.map((p) => ({
-    ...p,
-    mySubmission: p.submissions.find((s) => s.pupilId === req.user!.id) ?? null,
-    submissions: undefined,
-  }));
-  res.json(withOwnSubmission);
+  res.json(items.map((p) => toPupilPost(p, req.user!.id)));
 }
 
 export async function gradesHandler(req: Request, res: Response) {

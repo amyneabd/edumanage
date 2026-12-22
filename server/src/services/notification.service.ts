@@ -2,6 +2,7 @@ import { prisma } from "../utils/prisma.js";
 import type { NotificationType } from "@prisma/client";
 import { currentPeriod, previousPeriod } from "../utils/period.js";
 import { sendParentAlertEmail } from "../utils/mailer.js";
+import { onlyEnabledLinks } from "./parentAccess.service.js";
 import { sendPushToUser } from "./push.service.js";
 
 // Urgent for a parent to know about right away — these also trigger an email.
@@ -14,33 +15,48 @@ type CreateNotificationInput = {
   body: string;
   link?: string;
   dedupeKey?: string;
-} & ({ teacherId: string; parentId?: undefined } | { parentId: string; teacherId?: undefined });
+  /**
+   * With a dedupeKey, refresh the existing row (new text, unread again, moved
+   * to the top) and push again, instead of ignoring the event. Used for
+   * conversations, where one row per thread should reflect the latest message.
+   */
+  collapse?: boolean;
+} & (
+  | { teacherId: string; parentId?: undefined; pupilId?: undefined }
+  | { parentId: string; teacherId?: undefined; pupilId?: undefined }
+  | { pupilId: string; teacherId?: undefined; parentId?: undefined }
+);
+
+function dedupeWhere(input: CreateNotificationInput, dedupeKey: string) {
+  if (input.teacherId) return { teacherId_dedupeKey: { teacherId: input.teacherId, dedupeKey } };
+  if (input.parentId) return { parentId_dedupeKey: { parentId: input.parentId, dedupeKey } };
+  return { pupilId_dedupeKey: { pupilId: input.pupilId!, dedupeKey } };
+}
 
 export async function createNotification(input: CreateNotificationInput) {
-  if (input.dedupeKey) {
-    const existing = input.teacherId
-      ? await prisma.notification.findUnique({
-          where: { teacherId_dedupeKey: { teacherId: input.teacherId, dedupeKey: input.dedupeKey } },
-        })
-      : await prisma.notification.findUnique({
-          where: { parentId_dedupeKey: { parentId: input.parentId!, dedupeKey: input.dedupeKey } },
-        });
+  if (input.dedupeKey && !input.collapse) {
+    const existing = await prisma.notification.findUnique({ where: dedupeWhere(input, input.dedupeKey) });
     if (existing) return existing;
   }
 
-  const notification = await prisma.notification.create({
-    data: {
-      teacherId: input.teacherId ?? null,
-      parentId: input.parentId ?? null,
-      type: input.type,
-      title: input.title,
-      body: input.body,
-      link: input.link ?? null,
-      dedupeKey: input.dedupeKey ?? null,
-    },
-  });
+  const text = { type: input.type, title: input.title, body: input.body, link: input.link ?? null };
+  const data = {
+    ...text,
+    teacherId: input.teacherId ?? null,
+    parentId: input.parentId ?? null,
+    pupilId: input.pupilId ?? null,
+    dedupeKey: input.dedupeKey ?? null,
+  };
+  const notification =
+    input.dedupeKey && input.collapse
+      ? await prisma.notification.upsert({
+          where: dedupeWhere(input, input.dedupeKey),
+          create: data,
+          update: { ...text, read: false, createdAt: new Date() },
+        })
+      : await prisma.notification.create({ data });
 
-  const recipientId = input.teacherId ?? input.parentId!;
+  const recipientId = input.teacherId ?? input.parentId ?? input.pupilId!;
   try {
     await sendPushToUser(recipientId, { title: input.title, body: input.body, link: input.link ?? null });
   } catch (err) {
@@ -139,11 +155,38 @@ export async function markAllNotificationsRead(teacherId: string) {
   await prisma.notification.updateMany({ where: { teacherId, read: false }, data: { read: true } });
 }
 
+// --- Pupil-facing notifications ---
+
+export async function listNotificationsForPupil(pupilId: string) {
+  const [items, unreadCount] = await Promise.all([
+    prisma.notification.findMany({ where: { pupilId }, orderBy: { createdAt: "desc" }, take: 50 }),
+    prisma.notification.count({ where: { pupilId, read: false } }),
+  ]);
+  return { items, unreadCount };
+}
+
+export async function markPupilNotificationRead(pupilId: string, id: string) {
+  await prisma.notification.updateMany({ where: { id, pupilId }, data: { read: true } });
+}
+
+export async function markAllPupilNotificationsRead(pupilId: string) {
+  await prisma.notification.updateMany({ where: { pupilId, read: false }, data: { read: true } });
+}
+
 // --- Parent-facing notifications ---
+
+/** Approved links whose teacher still uses parent accounts. */
+async function activeLinks(where: { parentId: string } | { pupilId: string }) {
+  const links = await prisma.parentLink.findMany({
+    where: { ...where, status: "ACTIVE" },
+    select: { parentId: true, pupilId: true, teacherId: true },
+  });
+  return onlyEnabledLinks(links);
+}
 
 /** Same payment-due scan as the teacher version, but scoped to one parent's actively linked children. */
 async function syncPaymentDueNotificationsForParent(parentId: string) {
-  const links = await prisma.parentLink.findMany({ where: { parentId, status: "ACTIVE" }, select: { pupilId: true } });
+  const links = await activeLinks({ parentId });
   if (links.length === 0) return;
 
   const endOfToday = new Date();
@@ -173,7 +216,7 @@ async function syncPaymentDueNotificationsForParent(parentId: string) {
 
 /** Flags exam posts past their due date with no submission yet, for each of this parent's actively linked children. */
 async function syncSubmissionMissingNotificationsForParent(parentId: string) {
-  const links = await prisma.parentLink.findMany({ where: { parentId, status: "ACTIVE" }, select: { pupilId: true } });
+  const links = await activeLinks({ parentId });
   if (links.length === 0) return;
 
   const now = new Date();
@@ -230,7 +273,7 @@ export async function notifyParentsOfPupil(
   pupilId: string,
   input: { type: NotificationType; title: string; body: string; link?: string; dedupeKey?: string }
 ) {
-  const links = await prisma.parentLink.findMany({ where: { pupilId, status: "ACTIVE" }, select: { parentId: true } });
+  const links = await activeLinks({ pupilId });
   for (const { parentId } of links) {
     await createNotification({ ...input, parentId });
   }

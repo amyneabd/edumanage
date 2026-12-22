@@ -21,10 +21,9 @@ enum UserStatus {
 }
 
 enum ClassType {
-  SCIENCE
-  MATH
-  INFO
-  ECO
+  ITALIEN
+  ALLEMAND
+  ANGLAIS
 }
 
 enum PaymentStatus {
@@ -50,6 +49,9 @@ enum NotificationType {
   POST_PUBLISHED
   ABSENCE
   SUBMISSION_MISSING
+  NEW_MESSAGE
+  NEW_COMMENT
+  EXAM_GRADED
 }
 
 enum AttendanceStatus {
@@ -75,50 +77,64 @@ enum VacationStatus {
   ENDED
 }
 
+enum AttachmentKind {
+  IMAGE
+  FILE
+  AUDIO
+}
+
 model User {
-  id                     String                  @id @default(cuid())
-  email                  String                  @unique
-  supabaseId             String                  @unique
-  name                   String
-  role                   Role
-  status                 UserStatus              @default(PENDING)
-  createdAt              DateTime                @default(now())
-  teacherProfile         TeacherProfile?
-  pupilProfile           PupilProfile?
-  parentProfile          ParentProfile?
-  pushSubscriptions      PushSubscription[]
+  id                String             @id @default(cuid())
+  email             String             @unique
+  supabaseId        String             @unique
+  name              String
+  role              Role
+  status            UserStatus         @default(PENDING)
+  createdAt         DateTime           @default(now())
+  teacherProfile    TeacherProfile?
+  pupilProfile      PupilProfile?
+  parentProfile     ParentProfile?
+  pushSubscriptions PushSubscription[]
+  comments          PostComment[]
 }
 
 model TeacherProfile {
-  userId          String            @id
-  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  teacherCode     String            @unique
-  classes         Class[]
-  notifications   Notification[]
-  goals           Goal[]
-  vacationPeriods VacationPeriod[]
+  userId                String           @id
+  user                  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teacherCode           String           @unique
+  // When false, pupils of this teacher have no parent code and linked parents
+  // lose access until it is turned back on. Links are kept either way.
+  parentAccountsEnabled Boolean          @default(true)
+  classes               Class[]
+  notifications         Notification[]
+  goals                 Goal[]
+  vacationPeriods       VacationPeriod[]
+  messages              Message[]
 }
 
 model PupilProfile {
-  userId        String           @id
-  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String             @id
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   requestedType ClassType
   teacherId     String
   classId       String?
-  class         Class?           @relation(fields: [classId], references: [id])
-  parentCode    String           @unique
-  phone         String           @default("")
-  parentPhone   String           @default("")
+  class         Class?             @relation(fields: [classId], references: [id])
+  parentCode    String             @unique
+  phone         String             @default("")
+  parentPhone   String             @default("")
   payments      PaymentRecord[]
   submissions   PostSubmission[]
   attendance    AttendanceRecord[]
   swapRequests  SwapRequest[]
   parentLinks   ParentLink[]
+  messages      Message[]
+  postReads     PostRead[]
+  notifications Notification[]
 }
 
 model ParentProfile {
-  userId        String          @id
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String         @id
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   links         ParentLink[]
   notifications Notification[]
 }
@@ -140,20 +156,20 @@ model ParentLink {
 }
 
 model Class {
-  id               String             @id @default(cuid())
-  teacherId        String
-  teacher          TeacherProfile     @relation(fields: [teacherId], references: [userId], onDelete: Cascade)
-  name             String
-  type             ClassType
-  monthlyFee       Float?
-  pupils           PupilProfile[]
-  scheduleSlots    ScheduleSlot[]
-  posts            Post[]
-  attendance       AttendanceRecord[]
-  swapRequestsOrigin SwapRequest[] @relation("SwapRequestOrigin")
-  swapRequestsTarget SwapRequest[] @relation("SwapRequestTarget")
-  vacationSessions VacationSession[]
-  createdAt        DateTime           @default(now())
+  id                 String             @id @default(cuid())
+  teacherId          String
+  teacher            TeacherProfile     @relation(fields: [teacherId], references: [userId], onDelete: Cascade)
+  name               String
+  type               ClassType
+  monthlyFee         Float?
+  pupils             PupilProfile[]
+  scheduleSlots      ScheduleSlot[]
+  posts              Post[]
+  attendance         AttendanceRecord[]
+  swapRequestsOrigin SwapRequest[]      @relation("SwapRequestOrigin")
+  swapRequestsTarget SwapRequest[]      @relation("SwapRequestTarget")
+  vacationSessions   VacationSession[]
+  createdAt          DateTime           @default(now())
 }
 
 model ScheduleSlot {
@@ -208,19 +224,69 @@ model PaymentRecord {
 }
 
 model Post {
-  id          String           @id @default(cuid())
-  classId     String
-  class       Class            @relation(fields: [classId], references: [id], onDelete: Cascade)
-  authorId    String
-  type        PostType
-  content     String?
-  fileUrl     String?
-  fileName    String?
-  dueDate     DateTime?
-  maxGrade    Float?
-  createdAt   DateTime         @default(now())
-  editedAt    DateTime?
-  submissions PostSubmission[]
+  id             String           @id @default(cuid())
+  classId        String
+  class          Class            @relation(fields: [classId], references: [id], onDelete: Cascade)
+  authorId       String
+  type           PostType
+  content        String?
+  fileUrl        String?
+  fileName       String?
+  dueDate        DateTime?
+  maxGrade       Float?
+  createdAt      DateTime         @default(now())
+  editedAt       DateTime?
+  pinnedAt       DateTime?
+  commentsClosed Boolean          @default(false)
+  submissions    PostSubmission[]
+  comments       PostComment[]
+  reads          PostRead[]
+}
+
+model PostRead {
+  postId  String
+  post    Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  pupilId String
+  pupil   PupilProfile @relation(fields: [pupilId], references: [userId], onDelete: Cascade)
+  readAt  DateTime     @default(now())
+
+  @@id([postId, pupilId])
+  @@index([pupilId])
+}
+
+model PostComment {
+  id             String          @id @default(cuid())
+  postId         String
+  post           Post            @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content        String?
+  attachmentUrl  String?
+  attachmentName String?
+  attachmentKind AttachmentKind?
+  createdAt      DateTime        @default(now())
+
+  @@index([postId, createdAt])
+}
+
+/// Private teacher/pupil message. A pupil has exactly one teacher, so the
+/// (teacherId, pupilId) pair is the conversation — no separate table needed.
+model Message {
+  id             String          @id @default(cuid())
+  teacherId      String
+  teacher        TeacherProfile  @relation(fields: [teacherId], references: [userId], onDelete: Cascade)
+  pupilId        String
+  pupil          PupilProfile    @relation(fields: [pupilId], references: [userId], onDelete: Cascade)
+  fromTeacher    Boolean
+  content        String?
+  attachmentUrl  String?
+  attachmentName String?
+  attachmentKind AttachmentKind?
+  createdAt      DateTime        @default(now())
+  readAt         DateTime?
+
+  @@index([teacherId, pupilId, createdAt])
+  @@index([pupilId, fromTeacher, readAt])
 }
 
 model PostSubmission {
@@ -275,16 +341,16 @@ model SwapRequest {
 }
 
 model Goal {
-  id           String    @id @default(cuid())
+  id           String         @id @default(cuid())
   teacherId    String
   teacher      TeacherProfile @relation(fields: [teacherId], references: [userId], onDelete: Cascade)
   period       String
   title        String
   targetCount  Int?
-  currentCount Int       @default(0)
-  achieved     Boolean   @default(false)
+  currentCount Int            @default(0)
+  achieved     Boolean        @default(false)
   achievedAt   DateTime?
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime       @default(now())
 
   @@index([teacherId, period])
 }
@@ -295,6 +361,8 @@ model Notification {
   teacher   TeacherProfile?  @relation(fields: [teacherId], references: [userId], onDelete: Cascade)
   parentId  String?
   parent    ParentProfile?   @relation(fields: [parentId], references: [userId], onDelete: Cascade)
+  pupilId   String?
+  pupil     PupilProfile?    @relation(fields: [pupilId], references: [userId], onDelete: Cascade)
   type      NotificationType
   title     String
   body      String
@@ -305,8 +373,10 @@ model Notification {
 
   @@unique([teacherId, dedupeKey])
   @@unique([parentId, dedupeKey])
+  @@unique([pupilId, dedupeKey])
   @@index([teacherId, read])
   @@index([parentId, read])
+  @@index([pupilId, read])
 }
 
 model PushSubscription {

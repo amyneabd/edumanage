@@ -10,12 +10,13 @@ import { ErrorState } from "../../components/Feedback";
 import { FieldError } from "../../components/FieldError";
 import { Input } from "../../components/Input";
 import { Logo } from "../../components/Logo";
+import { Switch } from "../../components/Switch";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 import { registerSchema, type RegisterFormValues } from "../../lib/authSchemas";
 import { CLASS_TYPE_LABELS } from "../../lib/labels";
 import type { ClassType } from "../../api/types";
 
-const CLASS_TYPES: ClassType[] = ["SCIENCE", "MATH", "INFO", "ECO"];
+const CLASS_TYPES: ClassType[] = ["ANGLAIS", "ALLEMAND", "ITALIEN"];
 
 export function RegisterPage() {
   useDocumentTitle("Créer un compte");
@@ -36,14 +37,16 @@ export function RegisterPage() {
       email: "",
       password: "",
       confirmPassword: "",
-      requestedType: "MATH",
+      requestedType: "ANGLAIS",
       teacherCode: "",
       phone: "",
       parentPhone: "",
+      parentAccountsEnabled: true,
     } as RegisterFormValues,
   });
 
   const role = watch("role");
+  const parentAccountsEnabled = watch("parentAccountsEnabled");
   const pupilErrors = errors as FieldErrors<Extract<RegisterFormValues, { role: "PUPIL" }>>;
 
   const mutation = useMutation({
@@ -145,11 +148,22 @@ export function RegisterPage() {
               <FieldError id="register-confirm-password-error" message={errors.confirmPassword?.message} />
             </div>
 
+            {role === "TEACHER" && (
+              <div className="rounded-sm border border-border-strong p-4">
+                <Switch
+                  checked={parentAccountsEnabled}
+                  onChange={(checked) => setValue("parentAccountsEnabled", checked)}
+                  label="Activer les comptes parents"
+                  description="Les parents peuvent suivre les présences, notes et paiements de leur enfant. Vous pourrez changer d'avis dans vos paramètres."
+                />
+              </div>
+            )}
+
             {role === "PUPIL" && (
               <>
                 <div>
                   <label htmlFor="register-class-type" className="text-sm font-medium text-ink-700">
-                    Type de classe
+                    Langue
                   </label>
                   <select
                     id="register-class-type"

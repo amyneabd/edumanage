@@ -71,7 +71,7 @@ export function ChildSwitcher() {
   const linksQuery = useQuery({ queryKey: ["parent", "links"], queryFn: fetchOwnLinks });
   const [modalOpen, setModalOpen] = useState(false);
 
-  const pendingOrRejected = (linksQuery.data ?? []).filter((l) => l.status !== "ACTIVE");
+  const inactiveLinks = (linksQuery.data ?? []).filter((l) => l.status !== "ACTIVE" || l.paused);
 
   if (isLoading) return <Spinner />;
 
@@ -104,15 +104,19 @@ export function ChildSwitcher() {
         </button>
       </div>
 
-      {pendingOrRejected.length > 0 && (
+      {inactiveLinks.length > 0 && (
         <Card className="mt-3 p-3">
           <p className="text-xs font-medium uppercase tracking-wide text-ink-400">Demandes de liaison</p>
           <ul className="mt-2 space-y-1.5">
-            {pendingOrRejected.map((l) => (
+            {inactiveLinks.map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-2 text-sm">
                 <span className="text-ink-700">{l.pupilName}</span>
-                <span className={clsx("rounded-full px-2 py-0.5 text-xs font-medium", linkStatusColors[l.status])}>
-                  {l.status === "PENDING" ? "En attente de l'approbation de l'enseignant" : "Refusée"}
+                <span className={clsx("rounded-full px-2 py-0.5 text-xs font-medium", linkStatusColors[l.paused ? "REJECTED" : l.status])}>
+                  {l.paused
+                    ? "Suspendu : l'enseignant n'utilise pas les comptes parents"
+                    : l.status === "PENDING"
+                      ? "En attente de l'approbation de l'enseignant"
+                      : "Refusée"}
                 </span>
               </li>
             ))}

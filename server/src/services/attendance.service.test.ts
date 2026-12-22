@@ -67,7 +67,7 @@ beforeAll(async () => {
   });
   teacherId = teacher.id;
 
-  const klass = await prisma.class.create({ data: { teacherId, name: "Attendance Vacation Class", type: "MATH" } });
+  const klass = await prisma.class.create({ data: { teacherId, name: "Attendance Vacation Class", type: "ANGLAIS" } });
   classId = klass.id;
 
   const scheduledDay = 1; // Monday — arbitrary fixed weekday for the recurring slot.
@@ -82,7 +82,7 @@ beforeAll(async () => {
       status: "ACTIVE",
       pupilProfile: {
         create: {
-          requestedType: "MATH",
+          requestedType: "ANGLAIS",
           teacherId,
           classId,
           parentCode: `PAV${Date.now()}`,

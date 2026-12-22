@@ -29,13 +29,13 @@ describe("PupilDetailModal attendance calendar", () => {
       email: "test@example.com",
       classId: "class-1",
       className: "Math",
-      classType: "MATH",
+      classType: "ANGLAIS",
     });
 
     fetchAttendanceCalendar.mockResolvedValue({
       period: "2026-09",
       className: "Math",
-      classType: "MATH",
+      classType: "ANGLAIS",
       days: [
         { date: "2026-09-07", dayOfWeek: 1, startTime: "09:00", endTime: "10:00", display: "EXCUSED", record: "EXCUSED" },
       ],

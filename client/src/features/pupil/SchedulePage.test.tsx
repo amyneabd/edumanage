@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -27,9 +27,17 @@ function renderWithClient(ui: React.ReactElement) {
 }
 
 describe("PupilSchedulePage", () => {
+  // The page only accepts future dates, so pin "today" before the ones used below.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-04T12:00:00") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("submits a swap request with origin date, target class, and target date", async () => {
     fetchPupilSchedule.mockResolvedValue({ className: "My Class", mode: "weekly", slots: [] });
-    fetchOtherClasses.mockResolvedValue([{ id: "class-2", name: "Other Class", type: "MATH", scheduleSlots: [] }]);
+    fetchOtherClasses.mockResolvedValue([{ id: "class-2", name: "Other Class", type: "ANGLAIS", scheduleSlots: [] }]);
     fetchOwnSwapRequests.mockResolvedValue([]);
     createSwapRequest.mockResolvedValue({
       id: "req-1",
